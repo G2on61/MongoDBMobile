@@ -59,6 +59,9 @@ describe('validateQueryPayload', () => {
     expect(() =>
       validateQueryPayload({ ...payload, filter: '{"score":{"$unknown":1}}' }),
     ).toThrow('Opérateur non pris en charge')
+    expect(() =>
+      validateQueryPayload({ ...payload, filter: '{"city":{"$exists":"false"}}' }),
+    ).toThrow('$exists attend un booléen')
     expect(() => validateQueryPayload({ ...payload, filter: '{"name":{"$regex":"["}}' })).toThrow(
       'Regex invalide',
     )

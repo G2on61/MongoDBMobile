@@ -96,6 +96,23 @@ function assertValidRegexes(value) {
   }
 }
 
+function assertValidExists(value) {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      assertValidExists(item)
+    }
+    return
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      if (key === '$exists' && typeof child !== 'boolean') {
+        throw new GatewayError('$exists attend un booléen')
+      }
+      assertValidExists(child)
+    }
+  }
+}
+
 function assertValidSort(sort) {
   for (const direction of Object.values(sort)) {
     if (direction !== 1 && direction !== -1) {
@@ -111,6 +128,7 @@ export function validateQueryPayload(payload) {
     const sort = parseJsonObject(query.sort, 'Tri')
     assertReadOnly({ filter, sort })
     assertSupportedOperators(filter)
+    assertValidExists(filter)
     assertValidRegexes(filter)
     assertValidSort(sort)
     return { query, filter, sort }

@@ -78,17 +78,56 @@ function getPath(document: JsonObject, path: string): JsonValue | undefined {
   return current
 }
 
+function jsonEquals(left: JsonValue | undefined, right: JsonValue | undefined): boolean {
+  if (left === right) {
+    return true
+  }
+  if (left === undefined || right === undefined) {
+    return false
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((item, index) => jsonEquals(item, right[index]))
+    )
+  }
+  if (isJsonObject(left) || isJsonObject(right)) {
+    if (!isJsonObject(left) || !isJsonObject(right)) {
+      return false
+    }
+    const leftKeys = Object.keys(left)
+    return (
+      leftKeys.length === Object.keys(right).length &&
+      leftKeys.every((key) => Object.hasOwn(right, key) && jsonEquals(left[key], right[key]))
+    )
+  }
+  return false
+}
+
+function isOperatorCondition(condition: JsonObject): boolean {
+  return Object.keys(condition).some((key) => key.startsWith('$'))
+}
+
+function matchesIn(value: JsonValue | undefined, expected: JsonValue[]): boolean {
+  if (expected.some((item) => jsonEquals(value, item))) {
+    return true
+  }
+  return Array.isArray(value) && value.some((item) => expected.some((candidate) => jsonEquals(item, candidate)))
+}
+
 function matchesCondition(value: JsonValue | undefined, condition: JsonValue): boolean {
-  if (!isJsonObject(condition)) {
-    return value === condition
+  if (!isJsonObject(condition) || !isOperatorCondition(condition)) {
+    return jsonEquals(value, condition)
   }
 
   return Object.entries(condition).every(([operator, expected]) => {
     switch (operator) {
       case '$eq':
-        return value === expected
+        return jsonEquals(value, expected)
       case '$ne':
-        return value !== expected
+        return !jsonEquals(value, expected)
       case '$gt':
         return typeof value === 'number' && typeof expected === 'number' && value > expected
       case '$gte':
@@ -98,23 +137,16 @@ function matchesCondition(value: JsonValue | undefined, condition: JsonValue): b
       case '$lte':
         return typeof value === 'number' && typeof expected === 'number' && value <= expected
       case '$in':
-        if (!Array.isArray(expected)) {
-          return false
-        }
-        return Array.isArray(value)
-          ? value.some((item) => expected.includes(item))
-          : expected.some((item) => item === value)
+        return Array.isArray(expected) && matchesIn(value, expected)
       case '$nin':
-        if (!Array.isArray(expected)) {
-          return false
-        }
-        return Array.isArray(value)
-          ? value.every((item) => !expected.includes(item))
-          : expected.every((item) => item !== value)
+        return Array.isArray(expected) && !matchesIn(value, expected)
       case '$exists':
-        return (value !== undefined) === Boolean(expected)
+        if (typeof expected !== 'boolean') {
+          throw new Error('$exists attend un booléen')
+        }
+        return (value !== undefined) === expected
       case '$contains':
-        return Array.isArray(value) && value.some((item) => item === expected)
+        return Array.isArray(value) && value.some((item) => jsonEquals(item, expected))
       case '$regex': {
         if (typeof expected !== 'string' || typeof value !== 'string') {
           return false
