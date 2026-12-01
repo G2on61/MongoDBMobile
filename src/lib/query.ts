@@ -11,7 +11,11 @@ export function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function parseJsonObject(input: string, label: string): JsonObject {
+export function parseJsonObject(input: unknown, label: string): JsonObject {
+  if (typeof input !== 'string') {
+    throw new Error(`${label} doit être une chaîne JSON`)
+  }
+
   const trimmed = input.trim()
   if (!trimmed) {
     return {}
@@ -32,12 +36,15 @@ export function parseJsonObject(input: string, label: string): JsonObject {
 }
 
 export function normalizeQuery(input: QueryInput): QueryInput {
-  const limit = Number.isFinite(input.limit) ? Math.trunc(input.limit) : 25
-  const skip = Number.isFinite(input.skip) ? Math.trunc(input.skip) : 0
+  const source: QueryInput = input ?? DEFAULT_QUERY
+  const limit = Number.isFinite(source.limit) ? Math.trunc(source.limit) : 25
+  const skip = Number.isFinite(source.skip) ? Math.trunc(source.skip) : 0
+  const filter = typeof source.filter === 'string' ? source.filter.trim() : ''
+  const sort = typeof source.sort === 'string' ? source.sort.trim() : ''
 
   return {
-    filter: input.filter.trim() || '{}',
-    sort: input.sort.trim() || '{}',
+    filter: filter || '{}',
+    sort: sort || '{}',
     limit: Math.min(Math.max(limit, 1), 100),
     skip: Math.max(skip, 0),
   }

@@ -23,6 +23,12 @@ describe('parseJsonObject', () => {
     expect(() => parseJsonObject('[1,2]', 'Filtre')).toThrow('objet JSON')
     expect(() => parseJsonObject('{oops', 'Filtre')).toThrow('JSON invalide')
   })
+
+  it('rejette une entrée qui n’est pas une chaîne', () => {
+    expect(() => parseJsonObject(null, 'Filtre')).toThrow('chaîne JSON')
+    expect(() => parseJsonObject({ score: 10 }, 'Tri')).toThrow('chaîne JSON')
+    expect(() => parseJsonObject(42, 'Filtre')).toThrow('chaîne JSON')
+  })
 })
 
 describe('applyQuery', () => {
@@ -103,5 +109,29 @@ describe('normalizeQuery', () => {
       limit: 100,
       skip: 0,
     })
+  })
+
+  it('remplace les champs invalides par des valeurs sûres', () => {
+    const query = normalizeQuery({
+      filter: null as never,
+      sort: 12 as never,
+      limit: Number.NaN,
+      skip: Number.POSITIVE_INFINITY,
+    })
+
+    expect(query).toEqual({ filter: '{}', sort: '{}', limit: 25, skip: 0 })
+  })
+})
+
+describe('applyQuery avec une entrée corrompue', () => {
+  it('retourne un résultat sûr au lieu de lever une TypeError', () => {
+    const result = applyQuery(documents, {
+      filter: undefined as never,
+      sort: null as never,
+      limit: Number.NaN,
+      skip: Number.POSITIVE_INFINITY,
+    })
+
+    expect(result).toMatchObject({ total: 3, limit: 25, skip: 0 })
   })
 })
