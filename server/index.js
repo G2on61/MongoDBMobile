@@ -1,14 +1,19 @@
 import { createServer } from 'node:http'
 import { demoDatabases, getDemoCollections, getDemoDocuments } from '../src/data/demoData.ts'
-import { applyQuery, normalizeQuery, parseJsonObject } from '../src/lib/query.ts'
+import { applyQuery } from '../src/lib/query.ts'
 import { publicConnections, readConnections } from './config.js'
+import {
+  GatewayError,
+  errorResponse,
+  parseJsonBody,
+  validateQueryPayload,
+} from './gatewayValidation.js'
 import { serialize } from './serialize.js'
 import { GATEWAY_VERSION } from './version.js'
 
 const PORT = Number(process.env.PORT ?? 8787)
 const connections = readConnections()
 const clients = new Map()
-const FORBIDDEN_OPERATORS = new Set(['$where', '$function', '$accumulator'])
 
 function send(response, status, payload) {
   const body = JSON.stringify(payload)
@@ -22,30 +27,13 @@ function send(response, status, payload) {
   response.end(body)
 }
 
-function assertReadOnly(value) {
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      assertReadOnly(item)
-    }
-    return
-  }
-  if (value && typeof value === 'object') {
-    for (const [key, child] of Object.entries(value)) {
-      if (FORBIDDEN_OPERATORS.has(key)) {
-        throw new Error(`Opérateur interdit : ${key}`)
-      }
-      assertReadOnly(child)
-    }
-  }
-}
-
 function readBody(request) {
   return new Promise((resolve, reject) => {
     let body = ''
     request.on('data', (chunk) => {
       body += chunk
       if (body.length > 64_000) {
-        reject(new Error('Requête trop volumineuse'))
+        reject(new GatewayError('Requête trop volumineuse', 413))
         request.destroy()
       }
     })
@@ -93,10 +81,7 @@ async function listCollections(database, connectionId) {
 
 async function findDocuments(payload) {
   const { database, collection } = payload
-  const query = normalizeQuery(payload)
-  const filter = parseJsonObject(query.filter, 'Filtre')
-  const sort = parseJsonObject(query.sort, 'Tri')
-  assertReadOnly({ filter, sort })
+  const { query, filter, sort } = validateQueryPayload(payload)
 
   const client = await getClient(payload.connectionId ?? '')
   if (!client) {
@@ -167,7 +152,7 @@ const server = createServer(async (request, response) => {
 
     if (request.method === 'POST' && url.pathname === '/api/find') {
       const raw = await readBody(request)
-      const payload = JSON.parse(raw)
+      const payload = parseJsonBody(raw)
       if (
         !payload ||
         typeof payload.database !== 'string' ||
@@ -186,9 +171,8 @@ const server = createServer(async (request, response) => {
 
     send(response, 404, { error: 'Route inconnue' })
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : 'Erreur inconnue'
-    const status = message.includes('JSON') || message.includes('interdit') ? 400 : 500
-    send(response, status, { error: status === 500 ? 'Erreur interne du gateway' : message })
+    const { status, payload } = errorResponse(cause)
+    send(response, status, payload)
   }
 })
 
