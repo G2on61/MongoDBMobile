@@ -53,4 +53,16 @@ describe('queryHistory', () => {
     store.set('mongodbmobile.query-history.v1', '[{"id":"x"},42]')
     expect(loadHistory()).toEqual([])
   })
+
+  it('ignore une requête persistée avec des champs invalides', () => {
+    store.set(
+      'mongodbmobile.query-history.v1',
+      JSON.stringify([
+        { ...entry('a'), query: { filter: null, sort: '{}', limit: 25, skip: 0 } },
+        entry('b'),
+      ]),
+    )
+
+    expect(loadHistory().map((item) => item.id)).toEqual(['b'])
+  })
 })
