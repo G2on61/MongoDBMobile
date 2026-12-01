@@ -8,6 +8,11 @@ const documents: JsonObject[] = [
   { _id: 'c', name: 'Sofia', score: 78, city: 'Casablanca', tags: ['vip', 'beta'] },
 ]
 
+const nestedDocuments: JsonObject[] = [
+  { _id: 'n1', profile: { city: 'Dakar', vip: true }, tags: [{ v: 'x' }], score: 10 },
+  { _id: 'n2', profile: { city: 'Lyon', vip: false }, tags: [], score: 20 },
+]
+
 const baseQuery = { filter: '{}', sort: '{}', limit: 25, skip: 0 }
 
 describe('parseJsonObject', () => {
@@ -100,6 +105,73 @@ describe('opérateurs avancés', () => {
     expect(() =>
       applyQuery(documents, { ...baseQuery, filter: '{"score":{"$unknown":1}}' }),
     ).toThrow('Opérateur non pris en charge')
+  })
+
+  it('exige un booléen pour $exists', () => {
+    expect(() =>
+      applyQuery(documents, { ...baseQuery, filter: '{"city":{"$exists":"false"}}' }),
+    ).toThrow('$exists attend un booléen')
+  })
+})
+
+describe('égalité JSON profonde', () => {
+  it('compare les objets imbriqués sans tenir compte de l’ordre des clés', () => {
+    const first = applyQuery(nestedDocuments, {
+      ...baseQuery,
+      filter: '{"profile":{"city":"Dakar","vip":true}}',
+    })
+    const reordered = applyQuery(nestedDocuments, {
+      ...baseQuery,
+      filter: '{"profile":{"vip":true,"city":"Dakar"}}',
+    })
+    expect(first.documents.map((doc) => doc._id)).toEqual(['n1'])
+    expect(reordered.documents.map((doc) => doc._id)).toEqual(['n1'])
+  })
+
+  it('compare les tableaux exactement', () => {
+    expect(
+      applyQuery(nestedDocuments, { ...baseQuery, filter: '{"tags":[{"v":"x"}]}' }).documents.map(
+        (doc) => doc._id,
+      ),
+    ).toEqual(['n1'])
+    expect(
+      applyQuery(nestedDocuments, {
+        ...baseQuery,
+        filter: '{"tags":[{"v":"x"},{"v":"y"}]}',
+      }).total,
+    ).toBe(0)
+  })
+
+  it('applique l’égalité profonde aux opérateurs', () => {
+    expect(
+      applyQuery(nestedDocuments, {
+        ...baseQuery,
+        filter: '{"profile":{"$eq":{"city":"Dakar","vip":true}}}',
+      }).total,
+    ).toBe(1)
+    expect(
+      applyQuery(nestedDocuments, {
+        ...baseQuery,
+        filter: '{"profile":{"$ne":{"city":"Dakar","vip":true}}}',
+      }).total,
+    ).toBe(1)
+    expect(
+      applyQuery(nestedDocuments, {
+        ...baseQuery,
+        filter: '{"profile":{"$in":[{"city":"Dakar","vip":true}]}}',
+      }).total,
+    ).toBe(1)
+    expect(
+      applyQuery(nestedDocuments, {
+        ...baseQuery,
+        filter: '{"tags":{"$contains":{"v":"x"}}}',
+      }).total,
+    ).toBe(1)
+  })
+
+  it('conserve le comportement de $in et $nin sur les tableaux', () => {
+    expect(applyQuery(documents, { ...baseQuery, filter: '{"tags":{"$in":["vip"]}}' }).total).toBe(2)
+    expect(applyQuery(documents, { ...baseQuery, filter: '{"tags":{"$nin":["vip"]}}' }).total).toBe(1)
   })
 })
 
