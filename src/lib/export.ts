@@ -10,16 +10,21 @@ function formatCell(value: JsonValue | undefined): string {
   return String(value)
 }
 
-function escapeCell(value: string): string {
-  return `"${value.replaceAll('"', '""')}"`
+function escapeCell(value: string, neutraliseFormula: boolean): string {
+  const safe = neutraliseFormula && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  return `"${safe.replaceAll('"', '""')}"`
 }
 
 export function toCsv(documents: JsonObject[]): string {
   const keys = [...new Set(documents.flatMap((document) => Object.keys(document)))].sort()
-  const lines = [keys.map(escapeCell).join(',')]
+  const lines = [keys.map((key) => escapeCell(key, true)).join(',')]
 
   for (const document of documents) {
-    lines.push(keys.map((key) => escapeCell(formatCell(document[key]))).join(','))
+    lines.push(
+      keys
+        .map((key) => escapeCell(formatCell(document[key]), typeof document[key] === 'string'))
+        .join(','),
+    )
   }
 
   return lines.join('\r\n')

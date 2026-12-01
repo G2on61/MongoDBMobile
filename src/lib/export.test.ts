@@ -22,4 +22,13 @@ describe('toCsv', () => {
   it('retourne une chaîne vide sans document', () => {
     expect(toCsv([])).toBe('')
   })
+
+  it('neutralise les formules dans les chaînes sans modifier les nombres', () => {
+    const csv = toCsv([
+      { _id: 'a', note: '=1+1', total: -42, command: '+SUM(A1)', mention: '@admin' },
+    ])
+    const [header, row] = csv.split('\r\n')
+    expect(header).toBe('"_id","command","mention","note","total"')
+    expect(row).toBe('"a","\'+SUM(A1)","\'@admin","\'=1+1","-42"')
+  })
 })
