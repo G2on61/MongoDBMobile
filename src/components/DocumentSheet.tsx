@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { copyText } from '../lib/clipboard.ts'
 import type { JsonObject } from '../types.ts'
 import { JsonView } from './JsonView.tsx'
 
@@ -8,9 +9,16 @@ interface DocumentSheetProps {
 }
 
 export function DocumentSheet({ document, onClose }: DocumentSheetProps) {
-  const [copied, setCopied] = useState(false)
+  const [copyState, setCopyState] = useState<'copied' | 'failed'>('copied')
+  const [copyTarget, setCopyTarget] = useState<string | null>(null)
+  const copyTimer = useRef<number | null>(null)
 
   useEffect(() => {
+    if (copyTimer.current !== null) {
+      window.clearTimeout(copyTimer.current)
+      copyTimer.current = null
+    }
+
     if (!document) {
       return
     }
@@ -22,21 +30,34 @@ export function DocumentSheet({ document, onClose }: DocumentSheetProps) {
     }
 
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      if (copyTimer.current !== null) {
+        window.clearTimeout(copyTimer.current)
+        copyTimer.current = null
+      }
+    }
   }, [document, onClose])
 
   if (!document) {
     return null
   }
 
+  const documentId = String(document._id ?? '')
+  const status = copyTarget === documentId ? copyState : 'idle'
+
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(document, null, 2))
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
-    } catch {
-      setCopied(false)
+    const ok = await copyText(JSON.stringify(document, null, 2))
+    setCopyTarget(documentId)
+    setCopyState(ok ? 'copied' : 'failed')
+
+    if (copyTimer.current !== null) {
+      window.clearTimeout(copyTimer.current)
     }
+    copyTimer.current = window.setTimeout(() => {
+      setCopyTarget(null)
+      copyTimer.current = null
+    }, 1600)
   }
 
   return (
@@ -65,8 +86,17 @@ export function DocumentSheet({ document, onClose }: DocumentSheetProps) {
           </button>
         </header>
         <JsonView value={document} />
-        <button type="button" className="button primary full" onClick={copy}>
-          {copied ? 'Copié ✓' : 'Copier le JSON'}
+        <button
+          type="button"
+          className="button primary full"
+          onClick={copy}
+          aria-live="polite"
+        >
+          {status === 'copied'
+            ? 'Copié ✓'
+            : status === 'failed'
+              ? 'Échec de copie'
+              : 'Copier le JSON'}
         </button>
       </section>
     </div>
