@@ -1,4 +1,5 @@
 import type { QueryEntry } from '../types.ts'
+import { isQueryInput } from './query.ts'
 
 const STORAGE_KEY = 'mongodbmobile.query-history.v1'
 const MAX_ENTRIES = 10
@@ -13,8 +14,7 @@ function isQueryEntry(value: unknown): value is QueryEntry {
     typeof entry.connectionId === 'string' &&
     typeof entry.database === 'string' &&
     typeof entry.collection === 'string' &&
-    typeof entry.query === 'object' &&
-    entry.query !== null &&
+    isQueryInput(entry.query) &&
     typeof entry.createdAt === 'number'
   )
 }

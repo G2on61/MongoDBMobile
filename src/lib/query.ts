@@ -11,6 +11,21 @@ export function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+export function isQueryInput(value: unknown): value is QueryInput {
+  if (!isJsonObject(value)) {
+    return false
+  }
+
+  return (
+    typeof value.filter === 'string' &&
+    typeof value.sort === 'string' &&
+    typeof value.limit === 'number' &&
+    Number.isFinite(value.limit) &&
+    typeof value.skip === 'number' &&
+    Number.isFinite(value.skip)
+  )
+}
+
 export function parseJsonObject(input: unknown, label: string): JsonObject {
   if (typeof input !== 'string') {
     throw new Error(`${label} doit être une chaîne JSON`)

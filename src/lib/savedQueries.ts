@@ -1,4 +1,5 @@
 import type { SavedQuery } from '../types.ts'
+import { isQueryInput } from './query.ts'
 
 const STORAGE_KEY = 'mongodbmobile.saved-queries.v1'
 
@@ -21,7 +22,7 @@ export function loadSavedQueries(): SavedQuery[] {
         typeof (item as SavedQuery).connectionId === 'string' &&
         typeof (item as SavedQuery).database === 'string' &&
         typeof (item as SavedQuery).collection === 'string' &&
-        typeof (item as SavedQuery).query === 'object',
+        isQueryInput((item as SavedQuery).query),
     )
   } catch {
     return []
