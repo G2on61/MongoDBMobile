@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { demoDatabases, getDemoCollections, getDemoDocuments } from '../src/data/demoData.ts'
 import { applyQuery } from '../src/lib/query.ts'
+import { createClientCache } from './clientCache.js'
 import { publicConnections, readConnections } from './config.js'
 import {
   GatewayError,
@@ -13,7 +14,10 @@ import { GATEWAY_VERSION } from './version.js'
 
 const PORT = Number(process.env.PORT ?? 8787)
 const connections = readConnections()
-const clients = new Map()
+const clientCache = createClientCache(async (connection) => {
+  const { MongoClient } = await import('mongodb')
+  return new MongoClient(connection.uri).connect()
+})
 
 function send(response, status, payload) {
   const body = JSON.stringify(payload)
@@ -50,12 +54,7 @@ async function getClient(connectionId) {
     return null
   }
 
-  if (!clients.has(connection.id)) {
-    const { MongoClient } = await import('mongodb')
-    clients.set(connection.id, new MongoClient(connection.uri).connect())
-  }
-
-  return clients.get(connection.id)
+  return clientCache.get(connection)
 }
 
 async function listDatabases(connectionId) {
@@ -184,7 +183,9 @@ server.listen(PORT, () => {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {
     server.close()
-    await Promise.all([...clients.values()].map((promise) => promise.then((client) => client.close())))
+    await Promise.all(
+      clientCache.values().map((promise) => promise.then((client) => client.close())),
+    )
     process.exit(0)
   })
 }
