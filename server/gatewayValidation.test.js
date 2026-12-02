@@ -65,6 +65,12 @@ describe('validateQueryPayload', () => {
     expect(() => validateQueryPayload({ ...payload, filter: '{"name":{"$regex":"["}}' })).toThrow(
       'Regex invalide',
     )
+    expect(() =>
+      validateQueryPayload({
+        ...payload,
+        filter: JSON.stringify({ name: { $regex: 'a'.repeat(201) } }),
+      }),
+    ).toThrow('Regex trop longue')
     expect(() => validateQueryPayload({ ...payload, sort: '{"score":"desc"}' })).toThrow(
       '1 (ascendant)',
     )

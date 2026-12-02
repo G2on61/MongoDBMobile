@@ -24,6 +24,7 @@ export function parseJsonBody(raw) {
   }
 }
 
+const MAX_REGEX_LENGTH = 200
 const FORBIDDEN_OPERATORS = new Set(['$where', '$function', '$accumulator'])
 const SUPPORTED_OPERATORS = new Set([
   '$eq',
@@ -85,6 +86,11 @@ function assertValidRegexes(value) {
   if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
       if (key === '$regex' && typeof child === 'string') {
+        if (child.length > MAX_REGEX_LENGTH) {
+          throw new GatewayError(
+            `Regex trop longue (maximum ${MAX_REGEX_LENGTH} caractères)`,
+          )
+        }
         try {
           new RegExp(child, 'i')
         } catch {
